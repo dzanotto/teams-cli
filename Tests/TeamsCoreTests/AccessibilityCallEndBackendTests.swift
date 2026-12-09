@@ -234,6 +234,23 @@ final class AccessibilityCallEndBackendTests: XCTestCase {
         }
     }
 
+    func testLeaveTargetsFullMeetingAndRequiresTwoClosureScansAfterPreviewDisappears() throws {
+        let preview = call(index: 2, window: 30, buttons: [31], surface: .preview(applicationIndex: 0))
+        let before = combining(preview, call(surface: .meeting(applicationIndex: 0)))
+        for clears in [true, false] {
+            let observations = [before, before, before, closed(), preview] + (clears ? [closed(), closed()] : [])
+            let client = CallEndAccessibilityStub(observations)
+            let result = try CallEndController(backend: backend(client)).end()
+            XCTAssertEqual(client.pressedElements, [AXUIElementCreateApplication(11)])
+            if clears {
+                XCTAssertTrue(result.success)
+                XCTAssertEqual(client.waitCount, 4)
+            } else {
+                assertUncertain(result, reason: "verification_timeout")
+            }
+        }
+    }
+
     func testSurvivingWindowMustBelongToPinnedProcessGeneration() throws {
         for windowGeneration in [generation(pid: 456), generation(launch: 2), nil] {
             let client = CallEndAccessibilityStub([call(), closed()])
@@ -367,12 +384,14 @@ final class AccessibilityCallEndBackendTests: XCTestCase {
 
     private func call(index: Int = 1, window: pid_t = 10, buttons: [pid_t] = [11],
                       held: Bool = false, label: String = "Leave", complete: Bool = true,
-                      role: String = "AXButton") -> TeamsSnapshot {
+                      role: String = "AXButton", surface: CallWindowSurface? = nil) -> TeamsSnapshot {
         var controls = buttons.map { _ in ControlSnapshot(role: role, identifier: "hangup-button", label: label) }
         if held { controls.append(ControlSnapshot(role: "AXButton", identifier: "resume-button", label: "Resume")) }
         let handles = CallWindowHandles(application: .current, window: AXUIElementCreateApplication(window),
                                         hangups: buttons.map(AXUIElementCreateApplication))
-        return TeamsSnapshot(windows: [WindowSnapshot(index: index, controls: controls)], complete: complete,
+        var snapshot = WindowSnapshot(index: index, controls: controls)
+        snapshot.callSurface = surface
+        return TeamsSnapshot(windows: [snapshot], complete: complete,
                              focusUnchanged: true, handles: [index: handles])
     }
 

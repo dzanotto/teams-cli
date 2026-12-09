@@ -16,11 +16,18 @@ public struct ControlSnapshot: Codable, Equatable {
 public struct WindowSnapshot: Codable, Equatable {
     public let index: Int
     public let controls: [ControlSnapshot]
+    var callSurface: CallWindowSurface?
 
     public init(index: Int, controls: [ControlSnapshot]) {
         self.index = index
         self.controls = controls
     }
+}
+
+/// The application index is local to one scan of Teams processes.
+enum CallWindowSurface: Codable, Equatable {
+    case meeting(applicationIndex: Int)
+    case preview(applicationIndex: Int)
 }
 
 public struct ExcludedWindow: Codable, Equatable {

@@ -48,13 +48,14 @@ retain partial counters. Setup failure recovery is included in the setup span.
 No labels, titles, or participant data are recorded.
 
 Discovery `aggregates` group native batch requests into `node_attributes`,
-`button_identifiers`, `main_window_identifiers`, `control_labels`, and (for hand
+`button_identifiers`, `main_window_identifiers`, `preview_identifiers`, `control_labels`, and (for hand
 discovery) `image_labels`.
 Each present group has `count` and summed `duration_ms`, including failed requests.
 These durations are already included in discovery and exclude attribute decoding,
 traversal, focus checks, and single-attribute requests. Aggregation avoids a span
-per visited node. Discovery reads role and children per visited node, identifiers
-for buttons and candidate search combo boxes, and labels only for relevant controls.
+per visited node. Discovery reads role and children per visited node and subrole
+at window roots. It reads identifiers for buttons, candidate search combo boxes,
+and groups in candidate preview dialogs. It reads labels only for relevant controls.
 
 Each discovery span also records one `discovery_scans` entry per scan attempt,
 including retries and partial failures. Entries contain `complete` and `windows`.
@@ -111,6 +112,17 @@ This optimization supports the Teams layout where calls open in separate windows
 It relies on the recognized main shell not hosting an embedded call toolbar;
 controls deeper in excluded content cannot be checked. The read-only
 `bash scripts/audit-main-window.sh` tool checks that assumption using full scans.
+
+## Compact preview recognition
+
+For compact preview recognition, the reader looks for the `AXGroup` identifier
+`call-monitor-title-id` inside an `AXSystemDialog`. The observed full meeting
+exposes an `AXDialog` with the `AXPopUpButton` identifier `hangup-button-more-options`.
+Both windows must also contain the usual Leave control to be considered calls.
+The selector can pair one non-held preview with a full non-held meeting in the
+same Teams process. It reevaluates these markers on every scan, including when
+window order changes. A non-held preview still showing call controls after Leave keeps
+the CLI from confirming closure.
 
 ## Audit a Teams layout
 

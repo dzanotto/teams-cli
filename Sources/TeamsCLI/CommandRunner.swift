@@ -22,6 +22,8 @@ Mic, camera, and hand commands set a desired state and verify it, acting only wh
 Toggle requests the opposite of the first confirmed state for the chosen control.
 Call end leaves your call; Teams may change focus when the call window closes.
 Calls on hold are excluded, including when selected with --window.
+A recognized compact preview is excluded when Teams also exposes its full meeting window.
+A lone recognized preview reports only_call_preview.
 Never explicitly activates Teams, sends keys, or shows permission dialogs.
 
   --json       Print machine-readable status and per-window results.

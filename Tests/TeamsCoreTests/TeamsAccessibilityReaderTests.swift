@@ -392,7 +392,7 @@ final class TeamsAccessibilityReaderTests: XCTestCase {
         let responses: [(CFArray?, AXError)] = [
             (nil, .cannotComplete), (nil, .success),
             (["AXWindow"] as CFArray, .success),
-            (["AXWindow", [AXUIElement](), "extra"] as CFArray, .success)
+            (["AXWindow", [AXUIElement](), "AXDialog", "extra"] as CFArray, .success)
         ]
         for response in responses {
             let stub = AccessibilityReaderStub()

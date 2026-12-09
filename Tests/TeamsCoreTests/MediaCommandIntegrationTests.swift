@@ -128,6 +128,34 @@ final class MediaCommandIntegrationTests: XCTestCase {
         }
     }
 
+    func testMediaActionsUseFullMeetingAndRefusePreviewAfterTargetVanishes() throws {
+        func frame(active: Bool, includeMeeting: Bool = true) -> CommandFrame {
+            var frame = CommandFrame(active: active)
+            var meeting = frame.snapshot.windows[0]
+            meeting.callSurface = .meeting(applicationIndex: 0)
+            var preview = WindowSnapshot(index: 1, controls: meeting.controls)
+            preview.callSurface = .preview(applicationIndex: 0)
+            frame.snapshot = TeamsSnapshot(windows: includeMeeting ? [preview, meeting] : [preview], complete: true,
+                                           focusUnchanged: true, handles: includeMeeting ? frame.snapshot.handles : [:])
+            return frame
+        }
+        let before = frame(active: false)
+        let after = frame(active: true)
+        for command in CommandUnderTest.allCases {
+            let harness = try MediaCommandHarness([before, before, after, after])
+            let result = try command.run(harness)
+            XCTAssertTrue(result.success)
+            XCTAssertEqual(result.indices, [7])
+            XCTAssertEqual(result.excluded, [ExcludedWindow(window: 1, reason: "call_preview")])
+            XCTAssertEqual(harness.accessibility.pressed, [command.button])
+            XCTAssertEqual(harness.waits, 2)
+
+            let lost = try MediaCommandHarness([before, frame(active: false, includeMeeting: false)])
+            assertRefused(try command.run(lost), reason: "only_call_preview")
+            XCTAssertTrue(lost.accessibility.pressed.isEmpty)
+        }
+    }
+
     func testFreshStateChangeReturnsEachControlsSpecificRejectionReason() throws {
         for command in CommandUnderTest.allCases {
             let harness = try MediaCommandHarness([CommandFrame(active: false)])

@@ -119,6 +119,13 @@ Calls on hold are excluded and listed in JSON as `excluded_windows` with reason
 alone does not. If all detected calls are held, the result is `unknown` with reason
 `all_calls_on_hold`, including when explicitly selecting a held window.
 
+When Teams shows a compact preview alongside a minimized meeting, the CLI uses
+the full meeting window and lists the preview in `excluded_windows` with reason
+`call_preview`. It recognizes the two windows by their Accessibility controls.
+If the preview is the only non-held call surface, or you select the preview with
+`--window`, the result is `unknown` with reason `only_call_preview`.
+Unrecognized pairs and multiple full call windows remain ambiguous.
+
 Multiple remaining call windows produce `ambiguous`; the CLI never silently
 chooses the first. For status reads, use an index from the JSON output:
 
@@ -282,8 +289,9 @@ boundaries, and discovery audits.
   and other participants' names are not included in output.
 - The CLI does not open menus to reveal hidden controls. Missing controls and
   incomplete scans produce `unknown`, never an assumption that media is off or a
-  call has ended. Cold startup after restarting Teams and minimized-window behavior
-  have not been validated live.
+  call has ended. Live checks covered status reads with the compact preview visible.
+  Actions on minimized meetings and cold startup after restarting Teams still lack
+  live validation.
 
 ## Testing
 

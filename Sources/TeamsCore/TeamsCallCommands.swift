@@ -126,6 +126,9 @@ final class AccessibilityCallEndBackend: CallEndBackend {
         // An empty AXWindows response can be a discovery failure. Require another
         // inspectable window in the same process and no remaining non-held call.
         guard !windows.isEmpty else { return CallEndVerification(assessment: assessment, presence: .unconfirmed) }
+        if assessment.reason == "only_call_preview" {
+            return CallEndVerification(assessment: assessment, presence: .unconfirmed)
+        }
         let presence: CallEndPresence = assessment.windows.isEmpty ? .windowClosed : .changed
         return CallEndVerification(assessment: assessment, presence: presence)
     }

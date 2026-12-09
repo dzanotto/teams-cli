@@ -24,13 +24,32 @@ struct CallWindowSelection {
         func isHeld(_ window: WindowSnapshot) -> Bool {
             window.controls.contains { $0.role == "AXButton" && $0.identifier == "resume-button" }
         }
-        active = calls.filter { !isHeld($0) }
-        excludedWindows = calls.filter(isHeld).map { ExcludedWindow(window: $0.index, reason: "on_hold") }
+        let nonHeld = calls.filter { !isHeld($0) }
+        let previews = nonHeld.filter { window in
+            if case .preview = window.callSurface { return true }
+            return false
+        }
+        // Exclude a duplicate only with positive evidence for the full meeting in the same process.
+        // A lone preview can identify itself, but cannot supply a full meeting target.
+        var excludedPreview: Int?
+        if previews.count == 1, case let .preview(applicationIndex) = previews[0].callSurface,
+           nonHeld.count == 1 || nonHeld.contains(where: { $0.callSurface == .meeting(applicationIndex: applicationIndex) }) {
+            excludedPreview = previews[0].index
+        }
+        active = nonHeld.filter { $0.index != excludedPreview }
+        excludedWindows = calls.compactMap { window in
+            if window.index == excludedPreview { return ExcludedWindow(window: window.index, reason: "call_preview") }
+            if isHeld(window) { return ExcludedWindow(window: window.index, reason: "on_hold") }
+            return nil
+        }
     }
 
     func failureReason(complete: Bool) -> String? {
         if !complete { return "inspection_incomplete" }
-        if active.isEmpty { return excludedWindows.isEmpty ? "no_call_controls" : "all_calls_on_hold" }
+        if active.isEmpty {
+            if excludedWindows.contains(where: { $0.reason == "call_preview" }) { return "only_call_preview" }
+            return excludedWindows.isEmpty ? "no_call_controls" : "all_calls_on_hold"
+        }
         if active.count > 1 { return "multiple_call_windows" }
         return nil
     }

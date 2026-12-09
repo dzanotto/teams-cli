@@ -146,6 +146,10 @@ struct CallEndController {
             if verification.presence == .changed {
                 return result(.unknown, reason: "target_changed", attempted: true, changed: nil)
             }
+            if assessment.reason == "only_call_preview" {
+                consecutiveMatches = 0
+                continue
+            }
             // Absence of call controls is useful only with independent window-closure evidence.
             let noActiveCalls = assessment.reason == "no_call_controls" ||
                 (assessment.reason == "all_calls_on_hold" && verification.presence == .windowClosed)

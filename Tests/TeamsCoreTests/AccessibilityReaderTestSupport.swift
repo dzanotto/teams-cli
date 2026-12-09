@@ -62,7 +62,7 @@ final class AccessibilityReaderStub {
     }
 
     var traversed: [AXUIElement] {
-        batchReads.filter { $0.names == [kAXRoleAttribute, kAXChildrenAttribute] }.map(\.element)
+        batchReads.filter { $0.names.contains(kAXChildrenAttribute) }.map(\.element)
     }
 
     var windowReadCount: Int { singleReads.filter { $0.name == kAXWindowsAttribute }.count }

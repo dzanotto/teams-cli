@@ -28,6 +28,15 @@ reflect Teams' UI, not physical capture or receipt by other participants.
 
 ## Diagnostic findings
 
+### Compact meeting preview — 2026-12-09
+
+On Teams 26304.1206.5384.1209, the compact preview and minimized meeting both
+exposed microphone, camera, hand and Leave buttons. The installed CLI 0.1.5
+returned `multiple_call_windows`. With preview recognition, the local release
+build listed window 1 as `call_preview` and selected window 3 for all three
+status commands. Each returned exit 0 and `focus_unchanged: true`. Live checks
+were read-only. Action targeting and verification used scripted calls in XCTest.
+
 ### Popup Leave control — 2026-11-24
 
 On Teams 26289.204.5281.6363, the active call exposed `hangup-button` as

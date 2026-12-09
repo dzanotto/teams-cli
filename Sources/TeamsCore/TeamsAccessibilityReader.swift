@@ -134,7 +134,7 @@ public final class TeamsAccessibilityReader {
         var handles: [Int: CallWindowHandles] = [:]
         var windowEvidence: [WindowDiscoveryEvidence] = []
 
-        for app in apps {
+        for (applicationIndex, app) in apps.enumerated() {
             let root = app.element
             environment.setMessagingTimeout(root, 0.25)
             timings?.increment("attribute_calls")
@@ -152,6 +152,8 @@ public final class TeamsAccessibilityReader {
                 let canExcludeMainWindow = mode == .normal &&
                     (control == .microphone || control == .camera)
                 var windowComplete = true
+                var windowSubrole: String?
+                var callSurface: CallWindowSurface?
                 var excludedMainWindow = false
                 var windowVisitedNodes = 0
                 var controls: [ControlSnapshot] = []
@@ -175,12 +177,17 @@ public final class TeamsAccessibilityReader {
                     windowVisitedNodes += 1
                     scanTimings?.visit(branch: branch, depth: depth)
                     environment.setMessagingTimeout(node, 0.25)
-                    let fields = attributes(node, [kAXRoleAttribute, kAXChildrenAttribute],
+                    let nodeAttributes = depth == 0 ? [kAXRoleAttribute, kAXChildrenAttribute, kAXSubroleAttribute] :
+                        [kAXRoleAttribute, kAXChildrenAttribute]
+                    let fields = attributes(node, nodeAttributes,
                                             group: "node_attributes", scanTimings: scanTimings, branch: branch)
                     if fields.failed {
                         windowComplete = false
                     }
                     let role = fields.values[0] as? String ?? ""
+                    if depth == 0 && role == "AXWindow" {
+                        windowSubrole = fields.values[2] as? String
+                    }
                     scanTimings?.recordRole(role, branch: branch)
                     if role.isEmpty {
                         windowComplete = false
@@ -195,6 +202,15 @@ public final class TeamsAccessibilityReader {
                                                   group: "main_window_identifiers", scanTimings: scanTimings, branch: branch)
                         mainWindowRecognition.observe(role: role, identifiers: identity.values.compactMap { $0 as? String },
                                                       complete: !identity.failed)
+                    }
+                    if windowSubrole == "AXSystemDialog" && role == "AXGroup" && callSurface == nil {
+                        let identity = attributes(node, ["AXDOMIdentifier", kAXIdentifierAttribute],
+                                                  group: "preview_identifiers", scanTimings: scanTimings, branch: branch)
+                        if identity.failed {
+                            windowComplete = false
+                        } else if identity.values.contains(where: { $0 as? String == "call-monitor-title-id" }) {
+                            callSurface = .preview(applicationIndex: applicationIndex)
+                        }
                     }
                     if control == .hand && role == "AXImage" {
                         let text = attributes(node, [kAXDescriptionAttribute], group: "image_labels",
@@ -215,6 +231,10 @@ public final class TeamsAccessibilityReader {
                             windowComplete = false
                         }
                         let identifiers = identity.values.compactMap { $0 as? String }
+                        if windowSubrole == "AXDialog" && role == "AXPopUpButton" &&
+                            identifiers.contains("hangup-button-more-options") {
+                            callSurface = .meeting(applicationIndex: applicationIndex)
+                        }
                         if mode == .audit || canExcludeMainWindow {
                             mainWindowRecognition.observe(role: role, identifiers: identifiers, complete: !identity.failed)
                         }
@@ -277,7 +297,9 @@ public final class TeamsAccessibilityReader {
                                                        excludedMainWindow: excludedMainWindow)
                 windowEvidence.append(evidence)
                 scanTimings?.recordWindowEvidence(evidence)
-                snapshots.append(WindowSnapshot(index: snapshots.count + 1, controls: controls))
+                var snapshot = WindowSnapshot(index: snapshots.count + 1, controls: controls)
+                snapshot.callSurface = callSurface
+                snapshots.append(snapshot)
                 handles[snapshots.count] = windowHandles
             }
         }

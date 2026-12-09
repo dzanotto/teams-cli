@@ -99,6 +99,24 @@ final class CLIStatusTests: XCTestCase {
         }
     }
 
+    func testStatusReportsExcludedPreviewAndRefusesExplicitPreviewIndex() throws {
+        let stub = CLIStub()
+        var preview = cliWindow(1)
+        preview.callSurface = .preview(applicationIndex: 0)
+        var meeting = cliWindow(3, microphone: "Unmute mic")
+        meeting.callSurface = .meeting(applicationIndex: 0)
+        stub.snapshot = TeamsSnapshot(windows: [preview, meeting], complete: true, focusUnchanged: true)
+        let excluded = [["window": 1, "reason": "call_preview"]]
+        let automatic = stub.run(["mic", "status", "--json"])
+        XCTAssertEqual(automatic.code, 0)
+        try assertCLIJSON(automatic, equals: ["microphone": "muted", "windows": [["window": 3, "state": "muted"]],
+                                              "excluded_windows": excluded, "focus_unchanged": true])
+        let selected = stub.run(["mic", "status", "--json", "--window", "1"])
+        XCTAssertEqual(selected.code, 2)
+        try assertCLIJSON(selected, equals: ["microphone": "unknown", "reason": "only_call_preview", "windows": [],
+                                             "excluded_windows": excluded, "focus_unchanged": true])
+    }
+
     func testUnknownWindowReportsWindowNotFoundWithoutInventingObservations() throws {
         for selected in ["2", String(Int.max)] {
             let result = CLIStub().run(["mic", "status", "--window", selected, "--json"])
