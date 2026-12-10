@@ -119,8 +119,8 @@ Calls on hold are excluded and listed in JSON as `excluded_windows` with reason
 alone does not. If all detected calls are held, the result is `unknown` with reason
 `all_calls_on_hold`, including when explicitly selecting a held window.
 
-When Teams shows a compact preview alongside a minimized meeting, the CLI uses
-the full meeting window and lists the preview in `excluded_windows` with reason
+When Teams shows a compact preview alongside the full meeting window, the CLI uses
+the full window and lists the preview in `excluded_windows` with reason
 `call_preview`. It recognizes the two windows by their Accessibility controls.
 If the preview is the only non-held call surface, or you select the preview with
 `--window`, the result is `unknown` with reason `only_call_preview`.

@@ -28,6 +28,15 @@ reflect Teams' UI, not physical capture or receipt by other participants.
 
 ## Diagnostic findings
 
+### Compact preview beside a standard meeting window — 2026-12-10
+
+On Teams 26304.1206.5384.1209, CLI 0.1.6 reported windows 1 and 3 as active.
+Window 1 had the compact preview marker. Window 3 exposed the meeting toolbar
+as expected, but its window subrole was `AXStandardWindow` and it was not minimized.
+After recognizing that subrole, the local release build selected window 3 and
+excluded window 1 as `call_preview` for microphone, camera, and hand status.
+All three read-only checks returned exit 0 and `focus_unchanged: true`.
+
 ### Compact meeting preview — 2026-12-09
 
 On Teams 26304.1206.5384.1209, the compact preview and minimized meeting both

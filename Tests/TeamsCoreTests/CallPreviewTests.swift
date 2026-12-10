@@ -36,6 +36,28 @@ final class CallPreviewTests: XCTestCase {
         }
     }
 
+    func testStandardMeetingAlongsidePreviewRequiresMeetingToolbar() throws {
+        for hasToolbar in [true, false] {
+            let stub = AccessibilityReaderStub()
+            previewWindow(stub)
+            let main = stub.window()
+            stub.values[main]?[kAXSubroleAttribute] = "AXStandardWindow"
+            meetingWindow(stub, subrole: "AXStandardWindow", hasToolbar: hasToolbar)
+
+            let snapshot = try stub.read()
+            let result = MicrophoneClassifier.assess(snapshot.windows, complete: snapshot.complete)
+            if hasToolbar {
+                XCTAssertEqual(result.state, .muted)
+                XCTAssertEqual(result.windows.map(\.window), [3])
+                XCTAssertEqual(result.excludedWindows, [ExcludedWindow(window: 1, reason: "call_preview")])
+            } else {
+                XCTAssertEqual(result.reason, "multiple_call_windows")
+                XCTAssertEqual(result.windows.map(\.window), [1, 3])
+                XCTAssertTrue(result.excludedWindows.isEmpty)
+            }
+        }
+    }
+
     func testMoreCallsAndMultiplePreviewsCannotAuthorizeSelection() throws {
         let stub = AccessibilityReaderStub()
         previewWindow(stub)
@@ -100,13 +122,14 @@ final class CallPreviewTests: XCTestCase {
     }
 
     @discardableResult
-    private func meetingWindow(_ stub: AccessibilityReaderStub, hasToolbar: Bool = true) -> AXUIElement {
+    private func meetingWindow(_ stub: AccessibilityReaderStub, subrole: String = "AXDialog",
+                               hasToolbar: Bool = true) -> AXUIElement {
         var children = [stub.button(label: "Unmute mic"), stub.button("hangup-button", label: "Leave")]
         if hasToolbar {
             children.append(stub.node("AXPopUpButton", attributes: ["AXDOMIdentifier": "hangup-button-more-options"]))
         }
         let window = stub.window(children)
-        stub.values[window]?[kAXSubroleAttribute] = "AXDialog"
+        stub.values[window]?[kAXSubroleAttribute] = subrole
         return window
     }
 }

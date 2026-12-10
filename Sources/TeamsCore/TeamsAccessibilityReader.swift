@@ -231,8 +231,8 @@ public final class TeamsAccessibilityReader {
                             windowComplete = false
                         }
                         let identifiers = identity.values.compactMap { $0 as? String }
-                        if windowSubrole == "AXDialog" && role == "AXPopUpButton" &&
-                            identifiers.contains("hangup-button-more-options") {
+                        if role == "AXPopUpButton" && identifiers.contains("hangup-button-more-options") &&
+                            (windowSubrole == "AXDialog" || windowSubrole == "AXStandardWindow") {
                             callSurface = .meeting(applicationIndex: applicationIndex)
                         }
                         if mode == .audit || canExcludeMainWindow {
