@@ -28,6 +28,15 @@ reflect Teams' UI, not physical capture or receipt by other participants.
 
 ## Diagnostic findings
 
+### Full meeting toolbar without Leave options — 2026-12-11
+
+On Teams 26304.1206.5384.1209, CLI 0.1.7 reported `multiple_call_windows`.
+Window 1 exposed the compact preview marker. Window 3 had a Leave button, a
+chat button and a video settings menu. Its toolbar omitted the Leave options
+menu used for meeting recognition. The revised release build returned
+`unmuted` for window 3, excluded window 1 as `call_preview`, and exited 0 with
+`focus_unchanged: true` in a read-only microphone status check.
+
 ### Compact preview beside a standard meeting window — 2026-12-10
 
 On Teams 26304.1206.5384.1209, CLI 0.1.6 reported windows 1 and 3 as active.

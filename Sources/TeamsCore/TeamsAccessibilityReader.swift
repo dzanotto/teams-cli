@@ -154,6 +154,8 @@ public final class TeamsAccessibilityReader {
                 var windowComplete = true
                 var windowSubrole: String?
                 var callSurface: CallWindowSurface?
+                var hasChatButton = false
+                var hasVideoOptions = false
                 var excludedMainWindow = false
                 var windowVisitedNodes = 0
                 var controls: [ControlSnapshot] = []
@@ -231,9 +233,14 @@ public final class TeamsAccessibilityReader {
                             windowComplete = false
                         }
                         let identifiers = identity.values.compactMap { $0 as? String }
-                        if role == "AXPopUpButton" && identifiers.contains("hangup-button-more-options") &&
-                            (windowSubrole == "AXDialog" || windowSubrole == "AXStandardWindow") {
-                            callSurface = .meeting(applicationIndex: applicationIndex)
+                        if callSurface == nil && (windowSubrole == "AXDialog" || windowSubrole == "AXStandardWindow") {
+                            // Some full meeting toolbars omit the Leave options menu.
+                            hasChatButton = hasChatButton || (role == "AXButton" && identifiers.contains("chat-button"))
+                            hasVideoOptions = hasVideoOptions || (role == "AXPopUpButton" && identifiers.contains("video-button-configure"))
+                            let hasLeaveOptions = role == "AXPopUpButton" && identifiers.contains("hangup-button-more-options")
+                            if hasLeaveOptions || (hasChatButton && hasVideoOptions) {
+                                callSurface = .meeting(applicationIndex: applicationIndex)
+                            }
                         }
                         if mode == .audit || canExcludeMainWindow {
                             mainWindowRecognition.observe(role: role, identifiers: identifiers, complete: !identity.failed)

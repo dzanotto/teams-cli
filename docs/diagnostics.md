@@ -117,8 +117,11 @@ controls deeper in excluded content cannot be checked. The read-only
 
 For compact preview recognition, the reader looks for the `AXGroup` identifier
 `call-monitor-title-id` inside an `AXSystemDialog`. A full meeting can appear as
-an `AXDialog` or an `AXStandardWindow`. In either case, the reader looks for
-the `AXPopUpButton` with identifier `hangup-button-more-options`.
+an `AXDialog` or an `AXStandardWindow`. The reader recognizes its toolbar by
+the `AXPopUpButton` with identifier `hangup-button-more-options`. Teams can
+also show a toolbar without that menu. In this layout, the same window must
+contain both the `AXButton` named `chat-button` and the `AXPopUpButton` named
+`video-button-configure`. The reader matches these controls by exact identifier and role.
 Both windows must also contain the usual Leave control to be considered calls.
 The selector can pair one non-held preview with a full non-held meeting in the
 same Teams process. It reevaluates these markers on every scan, including when

@@ -20,7 +20,7 @@ final class CallPreviewTests: XCTestCase {
     }
 
     func testUnrecognizedRolesAndNearMatchIdentifiersLeaveBothCallsEligible() throws {
-        for (role, identifier, subrole, hasToolbar) in [
+        for (role, identifier, subrole, hasLeaveOptions) in [
             ("AXButton", "call-monitor-title-id", "AXSystemDialog", true),
             ("AXGroup", "call-monitor-title-id-other", "AXSystemDialog", true),
             ("AXGroup", "call-monitor-title-id", "AXDialog", true),
@@ -28,7 +28,7 @@ final class CallPreviewTests: XCTestCase {
         ] {
             let stub = AccessibilityReaderStub()
             previewWindow(stub, role: role, identifier: identifier, subrole: subrole)
-            meetingWindow(stub, hasToolbar: hasToolbar)
+            meetingWindow(stub, hasLeaveOptions: hasLeaveOptions)
             let snapshot = try stub.read()
             let result = MicrophoneClassifier.assess(snapshot.windows, complete: snapshot.complete)
             XCTAssertEqual(result.reason, "multiple_call_windows")
@@ -37,16 +37,16 @@ final class CallPreviewTests: XCTestCase {
     }
 
     func testStandardMeetingAlongsidePreviewRequiresMeetingToolbar() throws {
-        for hasToolbar in [true, false] {
+        for hasLeaveOptions in [true, false] {
             let stub = AccessibilityReaderStub()
             previewWindow(stub)
             let main = stub.window()
             stub.values[main]?[kAXSubroleAttribute] = "AXStandardWindow"
-            meetingWindow(stub, subrole: "AXStandardWindow", hasToolbar: hasToolbar)
+            meetingWindow(stub, subrole: "AXStandardWindow", hasLeaveOptions: hasLeaveOptions)
 
             let snapshot = try stub.read()
             let result = MicrophoneClassifier.assess(snapshot.windows, complete: snapshot.complete)
-            if hasToolbar {
+            if hasLeaveOptions {
                 XCTAssertEqual(result.state, .muted)
                 XCTAssertEqual(result.windows.map(\.window), [3])
                 XCTAssertEqual(result.excludedWindows, [ExcludedWindow(window: 1, reason: "call_preview")])
@@ -55,6 +55,49 @@ final class CallPreviewTests: XCTestCase {
                 XCTAssertEqual(result.windows.map(\.window), [1, 3])
                 XCTAssertTrue(result.excludedWindows.isEmpty)
             }
+        }
+    }
+
+    func testMeetingWithoutLeaveOptionsIsRecognizedByChatAndVideoOptionsInEitherOrder() throws {
+        for chatFirst in [true, false] {
+            let stub = AccessibilityReaderStub()
+            let preview = previewWindow(stub)
+            let main = stub.window()
+            let chat = stub.button("chat-button")
+            let videoOptions = stub.node("AXPopUpButton", attributes: [kAXIdentifierAttribute: "video-button-configure"])
+            let meeting = meetingWindow(stub, subrole: "AXStandardWindow", hasLeaveOptions: false,
+                                        extraControls: chatFirst ? [chat, videoOptions] : [videoOptions, chat])
+            stub.values[stub.root]?[kAXWindowsAttribute] = chatFirst ? [preview, main, meeting] : [meeting, main, preview]
+
+            let snapshot = try stub.read()
+            let result = MicrophoneClassifier.assess(snapshot.windows, complete: snapshot.complete)
+            XCTAssertEqual(result.state, .muted)
+            XCTAssertEqual(result.windows.map(\.window), [chatFirst ? 3 : 1])
+            XCTAssertEqual(result.excludedWindows, [ExcludedWindow(window: chatFirst ? 1 : 3, reason: "call_preview")])
+        }
+    }
+
+    func testPartialOrMismatchedMeetingToolbarLeavesBothCallsEligible() throws {
+        let chat = ("AXButton", "chat-button")
+        let videoOptions = ("AXPopUpButton", "video-button-configure")
+        let incompleteToolbars = [
+            [chat], [videoOptions],
+            [chat, ("AXButton", "video-button-configure")],
+            [("AXPopUpButton", "chat-button"), videoOptions],
+            [chat, ("AXPopUpButton", "video-button-configure-other")]
+        ]
+        for markers in incompleteToolbars {
+            let stub = AccessibilityReaderStub()
+            previewWindow(stub)
+            let controls = markers.map { role, identifier in
+                stub.node(role, attributes: ["AXDOMIdentifier": identifier])
+            }
+            meetingWindow(stub, hasLeaveOptions: false, extraControls: controls)
+
+            let snapshot = try stub.read()
+            let result = MicrophoneClassifier.assess(snapshot.windows, complete: snapshot.complete)
+            XCTAssertEqual(result.reason, "multiple_call_windows")
+            XCTAssertTrue(result.excludedWindows.isEmpty)
         }
     }
 
@@ -123,9 +166,9 @@ final class CallPreviewTests: XCTestCase {
 
     @discardableResult
     private func meetingWindow(_ stub: AccessibilityReaderStub, subrole: String = "AXDialog",
-                               hasToolbar: Bool = true) -> AXUIElement {
-        var children = [stub.button(label: "Unmute mic"), stub.button("hangup-button", label: "Leave")]
-        if hasToolbar {
+                               hasLeaveOptions: Bool = true, extraControls: [AXUIElement] = []) -> AXUIElement {
+        var children = [stub.button(label: "Unmute mic"), stub.button("hangup-button", label: "Leave")] + extraControls
+        if hasLeaveOptions {
             children.append(stub.node("AXPopUpButton", attributes: ["AXDOMIdentifier": "hangup-button-more-options"]))
         }
         let window = stub.window(children)
