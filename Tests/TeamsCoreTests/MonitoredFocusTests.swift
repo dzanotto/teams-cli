@@ -3,11 +3,13 @@ import XCTest
 @testable import TeamsCore
 
 final class MonitoredFocusTests: XCTestCase {
-    func testNativeWindowReadReturnsExactElementAfterSettingTimeout() throws {
+    func testNativeWindowReadReturnsExactElementAfterSettingTimeout() {
         let stub = AccessibilityAttributeStub()
         let window = AXUIElementCreateApplication(456)
         stub.value = window
-        let result = try XCTUnwrap(MonitoredFocus.readFocusedWindow(pid: 123, attributes: stub.client))
+        guard case .window(let result) = MonitoredFocus.readFocusedWindow(pid: 123, attributes: stub.client) else {
+            return XCTFail("Expected the focused window")
+        }
         XCTAssertTrue(CFEqual(result, window))
         XCTAssertEqual(stub.events, ["application 123", "timeout", "read AXFocusedWindow"])
         XCTAssertEqual(stub.timeouts, [0.25])
@@ -23,11 +25,23 @@ final class MonitoredFocusTests: XCTestCase {
             let stub = AccessibilityAttributeStub()
             stub.value = value
             stub.readError = error
-            XCTAssertNil(MonitoredFocus.readFocusedWindow(pid: 123, attributes: stub.client))
+            guard case .unavailable = MonitoredFocus.readFocusedWindow(pid: 123, attributes: stub.client) else {
+                return XCTFail("Expected an unavailable window")
+            }
             XCTAssertEqual(stub.events, ["application 123", "timeout", "read AXFocusedWindow"])
             XCTAssertEqual(stub.timeouts, [0.25])
             XCTAssertTrue(stub.writes.isEmpty)
         }
+    }
+
+    func testNativeWindowReadDistinguishesDeniedAccess() {
+        let stub = AccessibilityAttributeStub()
+        stub.value = nil
+        stub.readError = .apiDisabled
+        guard case .accessDenied = MonitoredFocus.readFocusedWindow(pid: 123, attributes: stub.client) else {
+            return XCTFail("Expected denied access")
+        }
+        XCTAssertTrue(stub.writes.isEmpty)
     }
 
     func testCaptureBracketsWindowReadWithForegroundApplicationChecks() throws {
@@ -38,7 +52,7 @@ final class MonitoredFocusTests: XCTestCase {
             return 123
         }, focusedWindow: { pid in
             events.append("window \(pid)")
-            return window
+            return .window(window)
         })
         XCTAssertEqual(snapshot.pid, 123)
         XCTAssertTrue(CFEqual(try XCTUnwrap(snapshot.window), window))
@@ -48,16 +62,34 @@ final class MonitoredFocusTests: XCTestCase {
     func testMissingForegroundApplicationDoesNotReadAnyWindow() {
         let snapshot = MonitoredFocus.capture(frontmostPID: { nil }, focusedWindow: { _ in
             XCTFail("No window should be read without a foreground process")
-            return nil
+            return .unavailable
         })
         XCTAssertNil(snapshot.pid)
         XCTAssertNil(snapshot.window)
     }
 
     func testUnavailableWindowPreservesKnownProcessButNotWindowEvidence() {
-        let snapshot = MonitoredFocus.capture(frontmostPID: { 123 }, focusedWindow: { _ in nil })
+        let snapshot = MonitoredFocus.capture(frontmostPID: { 123 }, focusedWindow: { _ in .unavailable })
         XCTAssertEqual(snapshot.pid, 123)
         XCTAssertNil(snapshot.window)
+        XCTAssertFalse(snapshot.windowAccessDenied)
+    }
+
+    func testDeniedWindowAccessPreservesKnownProcess() {
+        let snapshot = MonitoredFocus.capture(frontmostPID: { 123 }, focusedWindow: { _ in .accessDenied })
+        XCTAssertEqual(snapshot.pid, 123)
+        XCTAssertNil(snapshot.window)
+        XCTAssertTrue(snapshot.windowAccessDenied)
+    }
+
+    func testApplicationChangeDuringDeniedReadDoesNotCarryDenialToNewApplication() {
+        var current: pid_t = 123
+        let snapshot = MonitoredFocus.capture(frontmostPID: { current }, focusedWindow: { _ in
+            current = 456
+            return .accessDenied
+        })
+        XCTAssertEqual(snapshot.pid, 456)
+        XCTAssertFalse(snapshot.windowAccessDenied)
     }
 
     func testApplicationChangeOrDisappearanceDuringWindowReadDiscardsOldWindow() {
@@ -65,7 +97,7 @@ final class MonitoredFocusTests: XCTestCase {
             var current: pid_t? = 123
             let snapshot = MonitoredFocus.capture(frontmostPID: { current }, focusedWindow: { _ in
                 current = after
-                return AXUIElementCreateApplication(10)
+                return .window(AXUIElementCreateApplication(10))
             })
             XCTAssertEqual(snapshot.pid, after)
             XCTAssertNil(snapshot.window)

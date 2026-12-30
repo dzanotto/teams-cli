@@ -70,6 +70,11 @@ In **System Settings → Privacy & Security → Accessibility**, enable your ter
 app or launcher. If macOS attributes the request to the executable instead, add
 the absolute path to `teams-cli` using the `+` control.
 
+On macOS versions that limit this access to selected applications, allow both
+`Microsoft Teams.app` and the app that hosts its call controls,
+`Microsoft Teams.app/Contents/Helpers/Microsoft Teams WebView.app`. With only the
+first, commands report `inspection_incomplete`.
+
 The CLI checks permission without prompting or opening System Settings. Rebuilding
 or moving a directly authorized executable, or changing its launcher, may require
 granting access again. Sandboxed runners may prevent access to other applications;
@@ -171,6 +176,11 @@ restore focus. Microphone, camera, and hand actions require preserved focus:
 missing focus evidence or an observed change causes refusal before dispatch or
 an unverified result afterward. Monitoring is best effort and cannot guarantee
 that a Teams version will never shift focus during a press.
+
+When macOS denies Accessibility access to the foreground application, for example
+because the launcher may only control Teams, these actions compare the foreground
+application instead of its focused window. `focus_unchanged` then does not cover
+switching between windows of that application.
 
 Microphone and camera actions wait 50 ms before each verification read, capped by
 the remaining eight-second sampling budget. Both initial discovery reads,
