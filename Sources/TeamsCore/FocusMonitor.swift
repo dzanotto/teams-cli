@@ -32,7 +32,7 @@ final class FocusMonitor {
                 state.observeCurrent(environment.capture())
             }
             if windowObserver == nil { state.markInconclusive() }
-        } else {
+        } else if state.baseline.pid == nil || !state.baseline.windowAccessDenied {
             state.markInconclusive()
         }
 
@@ -61,35 +61,49 @@ final class FocusMonitor {
     deinit { stop() }
 }
 
+/// macOS can grant Accessibility access to Teams alone. Reading any other foreground
+/// application is then denied, which is distinct from a window that cannot be read.
+enum FocusedWindowRead {
+    case window(AXUIElement)
+    case accessDenied
+    case unavailable
+}
+
 struct MonitoredFocus {
     let pid: pid_t?
     let window: AXUIElement?
+    var windowAccessDenied = false
 
     static func capture() -> MonitoredFocus {
         capture(frontmostPID: { NSWorkspace.shared.frontmostApplication?.processIdentifier },
                 focusedWindow: { readFocusedWindow(pid: $0) })
     }
 
-    static func capture(frontmostPID: () -> pid_t?, focusedWindow: (pid_t) -> AXUIElement?) -> MonitoredFocus {
+    static func capture(frontmostPID: () -> pid_t?, focusedWindow: (pid_t) -> FocusedWindowRead) -> MonitoredFocus {
         guard let pid = frontmostPID() else {
             return MonitoredFocus(pid: nil, window: nil)
         }
-        let window = focusedWindow(pid)
+        let read = focusedWindow(pid)
         let afterPID = frontmostPID()
         guard afterPID == pid else {
             return MonitoredFocus(pid: afterPID, window: nil)
         }
-        return MonitoredFocus(pid: pid, window: window)
+        switch read {
+        case .window(let window): return MonitoredFocus(pid: pid, window: window)
+        case .accessDenied: return MonitoredFocus(pid: pid, window: nil, windowAccessDenied: true)
+        case .unavailable: return MonitoredFocus(pid: pid, window: nil)
+        }
     }
 
-    static func readFocusedWindow(pid: pid_t, attributes: AccessibilityAttributeClient = .live) -> AXUIElement? {
+    static func readFocusedWindow(pid: pid_t, attributes: AccessibilityAttributeClient = .live) -> FocusedWindowRead {
         let application = attributes.makeApplication(pid)
         attributes.setMessagingTimeout(application, 0.25)
         let (rawWindow, error) = attributes.copyAttribute(application, kAXFocusedWindowAttribute)
+        if error == .apiDisabled { return .accessDenied }
         guard error == .success, let rawWindow, CFGetTypeID(rawWindow) == AXUIElementGetTypeID() else {
-            return nil
+            return .unavailable
         }
-        return (rawWindow as! AXUIElement)
+        return .window(rawWindow as! AXUIElement)
     }
 }
 
@@ -103,7 +117,7 @@ private final class FocusMonitorState: @unchecked Sendable {
 
     init(baseline: MonitoredFocus) {
         self.baseline = baseline
-        inconclusive = baseline.pid == nil || baseline.window == nil
+        inconclusive = baseline.pid == nil || (baseline.window == nil && !baseline.windowAccessDenied)
     }
 
     func observeActivation(pid: pid_t?) {
@@ -134,6 +148,12 @@ private final class FocusMonitorState: @unchecked Sendable {
         }
         guard baselinePID == currentPID else {
             markChanged()
+            return
+        }
+        if baseline.windowAccessDenied {
+            // Without window access, the foreground application is the only focus evidence.
+            // Any other read result means access changed and cannot be compared.
+            if !current.windowAccessDenied { markInconclusive() }
             return
         }
         guard let baselineWindow = baseline.window, let currentWindow = current.window else {

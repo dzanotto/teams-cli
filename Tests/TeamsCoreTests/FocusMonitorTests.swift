@@ -107,6 +107,60 @@ final class FocusMonitorTests: XCTestCase {
         }
     }
 
+    func testDeniedWindowAccessConfirmsFocusFromForegroundApplication() {
+        let client = FocusMonitoringStub()
+        client.current = deniedFocus()
+        let monitor = FocusMonitor(environment: client.environment)
+        client.activationHandler?(123)
+        XCTAssertEqual(monitor.preserved(), true)
+        XCTAssertEqual(monitor.preserved(), true)
+        XCTAssertTrue(client.windowPIDs.isEmpty)
+        monitor.stop()
+        XCTAssertEqual(client.events.filter { $0.hasSuffix(".stop") }, ["activation.stop"])
+    }
+
+    func testDeniedWindowAccessStillDetectsApplicationChanges() {
+        for changed in [focus(pid: 456), deniedFocus(pid: 456)] {
+            let client = FocusMonitoringStub()
+            client.current = deniedFocus()
+            let monitor = FocusMonitor(environment: client.environment)
+            client.current = changed
+            XCTAssertEqual(monitor.preserved(), false)
+            client.current = deniedFocus()
+            XCTAssertEqual(monitor.preserved(), false)
+        }
+    }
+
+    func testDeniedWindowAccessStillCatchesSwitchAwayAndBackBetweenSnapshots() {
+        let client = FocusMonitoringStub()
+        client.current = deniedFocus()
+        let monitor = FocusMonitor(environment: client.environment)
+        client.activationHandler?(456)
+        client.activationHandler?(123)
+        XCTAssertEqual(monitor.preserved(), false)
+    }
+
+    func testDeniedWindowAccessWithUnknownApplicationStaysInconclusive() {
+        let client = FocusMonitoringStub()
+        client.current = deniedFocus()
+        let monitor = FocusMonitor(environment: client.environment)
+        client.activationHandler?(nil)
+        XCTAssertNil(monitor.preserved())
+    }
+
+    func testWindowAccessChangingDuringMonitoringIsInconclusive() {
+        for (baseline, current) in [(deniedFocus(), focus()), (focus(), deniedFocus()),
+                                    (deniedFocus(), MonitoredFocus(pid: 123, window: nil))] {
+            let client = FocusMonitoringStub()
+            client.current = baseline
+            let monitor = FocusMonitor(environment: client.environment)
+            client.current = current
+            XCTAssertNil(monitor.preserved())
+            client.current = baseline
+            XCTAssertNil(monitor.preserved())
+        }
+    }
+
     func testIncompleteCurrentSnapshotCannotBeRepairedByLaterMatchingSnapshot() {
         for current in [MonitoredFocus(pid: nil, window: nil), MonitoredFocus(pid: 123, window: nil)] {
             let client = FocusMonitoringStub()
@@ -283,6 +337,10 @@ final class FocusMonitorTests: XCTestCase {
 
     private func focus(pid: pid_t = 123, window: pid_t = 10) -> MonitoredFocus {
         MonitoredFocus(pid: pid, window: AXUIElementCreateApplication(window))
+    }
+
+    private func deniedFocus(pid: pid_t = 123) -> MonitoredFocus {
+        MonitoredFocus(pid: pid, window: nil, windowAccessDenied: true)
     }
 }
 
